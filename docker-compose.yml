@@ -1,0 +1,51 @@
+# Local dev stack. Host ports are offset from the sibling apps' dev stacks
+# (pokemon_cards 5432/8000/4200, auth-service 5433/8100/4300, workout
+# 5434/8200/4400) so all of them can run at once.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: media
+      POSTGRES_PASSWORD: media
+      POSTGRES_DB: media
+    ports:
+      - "5435:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U media -d media"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://media:media@db:5432/media
+      REQUIRE_AUTH: "false"
+      CORS_ORIGINS: http://localhost:4500
+      # From the gitignored root .env (see .env.template); empty = no film/series search.
+      TMDB_READ_ACCESS_TOKEN: ${TMDB_READ_ACCESS_TOKEN:-}
+    ports:
+      - "8300:8000"
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    ports:
+      - "4500:4200"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.angular
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
